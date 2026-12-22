@@ -1,5 +1,7 @@
 import asyncio
 import concurrent.futures
+import hashlib
+import random
 import re
 import time
 import edge_tts
@@ -194,6 +196,13 @@ VOICE_PRESETS = {
 }
 
 
+def clean_input_text(text: str) -> str:
+    """Loại bỏ ký tự ẩn dễ gây lỗi kết nối trên máy chủ TTS."""
+    text = text.replace("\ufeff", "").replace("\u200b", "").replace("\r\n", "\n").replace("\r", "\n")
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
+    return text.strip()
+
+
 def format_srt_time(ticks_100ns: int) -> str:
     total_ms = int(ticks_100ns / 10_000)
     hours = total_ms // 3_600_000
@@ -234,8 +243,8 @@ def build_srt(boundaries: list) -> str:
     return "\n".join(blocks)
 
 
-def split_text_for_parallel(text: str, max_chars: int = 800) -> list[str]:
-    """Chia văn bản dài theo đoạn và câu để xử lý song song mà không cắt ngang câu."""
+def split_text_for_parallel(text: str, max_chars: int = 2000) -> list[str]:
+    """Chia văn bản thành các đoạn tối đa ~2000 ký tự để giảm số lượt gọi API và chống lỗi 1006."""
     paragraphs = [p.strip() for p in re.split(r"\n+", text) if p.strip()]
     chunks = []
     current = ""
@@ -349,6 +358,11 @@ def get_mp3_duration_100ns(data: bytes) -> int:
     return int(total_seconds * 10_000_000)
 
 
+def make_chunk_key(chunk_text: str, voice_id: str, rate_str: str, pitch_str: str, vol_str: str) -> str:
+    raw = f"{voice_id}|{rate_str}|{pitch_str}|{vol_str}|{chunk_text}"
+    return hashlib.md5(raw.encode("utf-8")).hexdigest()
+
+
 async def synthesize_one_chunk(
     index: int,
     chunk_text: str,
@@ -357,9 +371,17 @@ async def synthesize_one_chunk(
     pitch_str: str,
     vol_str: str,
     semaphore: asyncio.Semaphore,
+    chunk_cache: dict,
 ):
+    cache_key = make_chunk_key(chunk_text, voice_id, rate_str, pitch_str, vol_str)
+    if cache_key in chunk_cache:
+        audio_cached, boundaries_cached = chunk_cache[cache_key]
+        return index, audio_cached, boundaries_cached, True
+
     last_err = None
-    for attempt in range(3):
+    backoff_delays = [1.5, 3.0, 5.5, 8.5, 12.0]
+
+    for attempt, wait_sec in enumerate(backoff_delays):
         try:
             async with semaphore:
                 communicate = edge_tts.Communicate(
@@ -376,12 +398,24 @@ async def synthesize_one_chunk(
                         audio_bytes.extend(item["data"])
                     elif item["type"] in ("WordBoundary", "SentenceBoundary"):
                         boundaries.append(item)
+
                 if not audio_bytes:
                     raise RuntimeError("Không nhận được âm thanh từ máy chủ.")
-                return index, bytes(audio_bytes), boundaries
+
+                result_audio = bytes(audio_bytes)
+                if len(chunk_cache) > 150:
+                    oldest_key = next(iter(chunk_cache))
+                    chunk_cache.pop(oldest_key, None)
+                chunk_cache[cache_key] = (result_audio, boundaries)
+
+                # Nghỉ ngắn trước khi nhả luồng để tránh bị Microsoft đánh dấu spam (lỗi 1006)
+                await asyncio.sleep(0.4)
+                return index, result_audio, boundaries, False
         except Exception as exc:
             last_err = exc
-            await asyncio.sleep(0.6 * (attempt + 1))
+            if attempt < len(backoff_delays) - 1:
+                await asyncio.sleep(wait_sec + random.uniform(0.2, 0.9))
+
     raise last_err
 
 
@@ -391,31 +425,39 @@ async def generate_tts_parallel(
     rate_str: str,
     pitch_str: str,
     vol_str: str,
-    max_workers: int = 6,
+    chunk_cache: dict,
+    max_workers: int = 2,
+    max_chars: int = 2000,
     on_progress=None,
 ):
-    chunks = split_text_for_parallel(text, max_chars=800)
+    chunks = split_text_for_parallel(text, max_chars=max_chars)
     if not chunks:
-        return b"", ""
+        return b"", "", 0
 
-    semaphore = asyncio.Semaphore(max(1, min(max_workers, 8)))
+    semaphore = asyncio.Semaphore(max(1, min(max_workers, 4)))
     tasks = [
         asyncio.create_task(
-            synthesize_one_chunk(i, ch, voice_id, rate_str, pitch_str, vol_str, semaphore)
+            synthesize_one_chunk(
+                i, ch, voice_id, rate_str, pitch_str, vol_str, semaphore, chunk_cache
+            )
         )
         for i, ch in enumerate(chunks)
     ]
 
     results = [None] * len(chunks)
     completed = 0
+    reused_count = 0
+
     try:
         for coro in asyncio.as_completed(tasks):
-            idx, audio_part, boundaries_part = await coro
+            idx, audio_part, boundaries_part, from_cache = await coro
             results[idx] = (audio_part, boundaries_part)
             completed += 1
+            if from_cache:
+                reused_count += 1
             if on_progress is not None:
                 try:
-                    on_progress(completed, len(chunks))
+                    on_progress(completed, len(chunks), reused_count)
                 except Exception:
                     pass
     finally:
@@ -435,7 +477,7 @@ async def generate_tts_parallel(
             merged_boundaries.append(shifted)
         offset_ticks += get_mp3_duration_100ns(audio_part)
 
-    return bytes(merged_audio), build_srt(merged_boundaries)
+    return bytes(merged_audio), build_srt(merged_boundaries), reused_count
 
 
 def run_async(coro):
@@ -458,12 +500,14 @@ if "pitch_val" not in st.session_state:
     st.session_state["pitch_val"] = VOICE_PRESETS[default_voice]["pitch"]
 if "vol_val" not in st.session_state:
     st.session_state["vol_val"] = 0
-if "workers_val" not in st.session_state:
-    st.session_state["workers_val"] = 6
+if "workers_val" not in st.session_state or st.session_state["workers_val"] > 4:
+    st.session_state["workers_val"] = 2
 if "script_text" not in st.session_state:
     st.session_state["script_text"] = ""
 if "last_file_key" not in st.session_state:
     st.session_state["last_file_key"] = None
+if "tts_chunk_cache" not in st.session_state:
+    st.session_state["tts_chunk_cache"] = {}
 
 
 def on_voice_change():
@@ -472,8 +516,8 @@ def on_voice_change():
     st.session_state["pitch_val"] = preset["pitch"]
 
 
-st.title("🎙️ Chuyển Văn Bản Thành Giọng Nói AI (Tốc Độ Cao — Miễn Phí)")
-st.caption("Bổ sung 12 lựa chọn giọng Nam đọc tiếng Việt • Xử lý song song xuất MP3 & phụ đề SRT nhanh trên mọi trình duyệt.")
+st.title("🎙️ Chuyển Văn Bản Thành Giọng Nói AI (Ổn Định Bài Dài — Miễn Phí)")
+st.caption("12 giọng Nam đọc tiếng Việt • Tối ưu chống lỗi 1006, tự động thử lại và lưu tiến trình từng đoạn.")
 
 col_left, col_right = st.columns([1.45, 1])
 
@@ -496,12 +540,13 @@ with col_left:
         placeholder="Dán toàn bộ kịch bản, bài giảng hoặc truyện dài bất kỳ vào đây...",
     )
 
-    cleaned_preview = text_input.strip()
+    cleaned_preview = clean_input_text(text_input)
     word_cnt = len(cleaned_preview.split()) if cleaned_preview else 0
     char_cnt = len(cleaned_preview)
+    est_chunks = len(split_text_for_parallel(cleaned_preview, max_chars=2000)) if cleaned_preview else 0
     est_mins = word_cnt / max(100, 195 * (1 + st.session_state["rate_val"] / 100))
     st.caption(
-        f"Thống kê: **{word_cnt:,} từ** • **{char_cnt:,} ký tự** • Ước tính thời lượng: **~{est_mins:.1f} phút**"
+        f"Thống kê: **{word_cnt:,} từ** • **{char_cnt:,} ký tự** ({est_chunks} đoạn) • Ước tính: **~{est_mins:.1f} phút**"
     )
 
     selected_category = st.radio(
@@ -542,15 +587,15 @@ with col_left:
         workers = st.slider(
             "Luồng xử lý",
             min_value=1,
-            max_value=8,
+            max_value=4,
             step=1,
             key="workers_val",
-            help="Số đoạn xử lý song song cùng lúc. 5–6 luồng là nhanh và ổn định nhất.",
+            help="Nên để 1–2 cho bài dài (>10.000 ký tự) để tránh lỗi 1006. Bài ngắn có thể để 3–4.",
         )
 
     btn_col1, btn_col2 = st.columns([2, 1])
     with btn_col1:
-        generate_btn = st.button("⚡ Tạo & Xuất MP3 nhanh", type="primary")
+        generate_btn = st.button("⚡ Tạo & Xuất MP3", type="primary")
     with btn_col2:
         sample_btn = st.button("🔊 Nghe thử giọng này")
 
@@ -561,47 +606,54 @@ with col_right:
         preset = VOICE_PRESETS[voice_label]
         with st.spinner("Đang tạo đoạn nghe thử..."):
             try:
-                sample_mp3, _ = run_async(
+                sample_mp3, _, _ = run_async(
                     generate_tts_parallel(
                         preset["sample"],
                         preset["voice"],
                         f"{rate:+d}%",
                         f"{pitch:+d}Hz",
                         f"{vol:+d}%",
+                        chunk_cache=st.session_state["tts_chunk_cache"],
                         max_workers=1,
+                        max_chars=2000,
                     )
                 )
                 st.session_state["sample_mp3"] = sample_mp3
                 st.session_state["sample_label"] = voice_label
             except Exception as err:
-                st.error(f"Không tạo được đoạn thử, vui lòng bấm thử lại. Chi tiết: {err}")
+                st.error(f"Không tạo được đoạn thử, vui lòng chờ 10 giây rồi bấm lại. Chi tiết: {err}")
 
     if "sample_mp3" in st.session_state:
         st.info(f"Nghe thử: {st.session_state['sample_label']}")
         st.audio(st.session_state["sample_mp3"], format="audio/mpeg")
 
     if generate_btn:
-        cleaned = text_input.strip()
+        cleaned = clean_input_text(text_input)
         if not cleaned:
             st.warning("Vui lòng nhập hoặc tải lên văn bản trước khi chuyển đổi.")
         else:
             preset = VOICE_PRESETS[voice_label]
-            progress_bar = st.progress(0, text="Đang chia đoạn và gửi xử lý song song...")
+            progress_bar = st.progress(0, text="Đang chia đoạn và gửi tới máy chủ AI...")
             start_t = time.perf_counter()
 
-            def update_progress(done: int, total: int):
+            def update_progress(done: int, total: int, reused: int):
                 pct = int((done / total) * 100)
-                progress_bar.progress(pct, text=f"Đang xử lý song song: {done}/{total} đoạn ({pct}%)...")
+                extra = f" (dùng lại {reused} đoạn đã lưu)" if reused > 0 else ""
+                progress_bar.progress(
+                    pct, text=f"Đã xong {done}/{total} đoạn ({pct}%){extra}..."
+                )
 
             try:
-                mp3_data, srt_data = run_async(
+                mp3_data, srt_data, reused = run_async(
                     generate_tts_parallel(
                         cleaned,
                         preset["voice"],
                         f"{rate:+d}%",
                         f"{pitch:+d}Hz",
                         f"{vol:+d}%",
+                        chunk_cache=st.session_state["tts_chunk_cache"],
                         max_workers=workers,
+                        max_chars=2000,
                         on_progress=update_progress,
                     )
                 )
@@ -609,14 +661,17 @@ with col_right:
                 progress_bar.empty()
                 st.session_state["mp3_data"] = mp3_data
                 st.session_state["srt_data"] = srt_data
+                reuse_note = f" • Tận dụng {reused} đoạn đã lưu" if reused > 0 else ""
                 st.session_state["summary"] = (
                     f"Hoàn tất trong {elapsed:.1f} giây! {len(cleaned.split()):,} từ "
-                    f"({len(cleaned):,} ký tự) — {voice_label}."
+                    f"({len(cleaned):,} ký tự) — {voice_label}{reuse_note}."
                 )
             except Exception as err:
                 progress_bar.empty()
                 st.error(
-                    f"Kết nối tới máy chủ giọng đọc bị gián đoạn. Hãy giảm 'Luồng xử lý' xuống 3–4 rồi thử lại. Chi tiết: {err}"
+                    "Máy chủ Microsoft tạm giới hạn kết nối (lỗi 1006). Các đoạn đã xong đã được tự động lưu lại — "
+                    "bạn hãy chờ 20–30 giây, kéo 'Luồng xử lý' về 1 rồi bấm 'Tạo & Xuất MP3' lại để chạy tiếp phần còn lại.\n\n"
+                    f"Chi tiết: {err}"
                 )
 
     if "mp3_data" in st.session_state:
@@ -636,4 +691,4 @@ with col_right:
                 mime="text/plain",
             )
     else:
-        st.write("Bấm **Nghe thử giọng này** hoặc **Tạo & Xuất MP3 nhanh** để phát âm thanh và tải file MP3 tại đây.")
+        st.write("Bấm **Nghe thử giọng này** hoặc **Tạo & Xuất MP3** để phát âm thanh và tải file MP3 tại đây.")
