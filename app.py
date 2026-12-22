@@ -11,78 +11,185 @@ st.set_page_config(
     layout="wide",
 )
 
+CATEGORIES = [
+    "Giọng Nam Tiếng Việt",
+    "Giọng Nữ Tiếng Việt",
+    "Ngoại ngữ",
+    "Tất cả",
+]
+
 VOICE_PRESETS = {
-    "Tiếng Việt — Hoài My (Nữ miền Bắc, tự nhiên)": {
+    # --- 8 GIỌNG NAM THUẦN VIỆT (TINH CHỈNH TỪ NAM MINH NEURAL) ---
+    "Nam Việt — Nam Minh (Chuẩn, tự nhiên)": {
+        "category": "Giọng Nam Tiếng Việt",
+        "voice": "vi-VN-NamMinhNeural",
+        "rate": 0,
+        "pitch": 0,
+        "desc": "Giọng nam miền Bắc chuẩn, cân bằng, dùng tốt cho mọi nội dung.",
+        "sample": "Xin chào, đây là giọng nam Nam Minh phiên bản chuẩn tự nhiên, rõ chữ và dễ nghe.",
+    },
+    "Nam Việt — Nam Minh (Giảng bài / Thuyết trình)": {
+        "category": "Giọng Nam Tiếng Việt",
+        "voice": "vi-VN-NamMinhNeural",
+        "rate": -10,
+        "pitch": -1,
+        "desc": "Nhịp vừa phải, tách ý rõ ràng, hợp làm video bài giảng và thuyết trình.",
+        "sample": "Xin chào các bạn. Trong bài học hôm nay, chúng ta sẽ cùng phân tích từng bước một cách thật rõ ràng.",
+    },
+    "Nam Việt — Nam Minh (Trầm ấm kể chuyện)": {
+        "category": "Giọng Nam Tiếng Việt",
+        "voice": "vi-VN-NamMinhNeural",
+        "rate": -12,
+        "pitch": -6,
+        "desc": "Âm sắc trầm ấm, chậm rãi, hợp đọc truyện, tản văn và phim tài liệu.",
+        "sample": "Đêm xuống, cả con phố trở nên yên tĩnh lạ thường. Đây là giọng nam trầm ấm dành cho nội dung kể chuyện.",
+    },
+    "Nam Việt — Nam Minh (Radio / Đêm khuya trầm sâu)": {
+        "category": "Giọng Nam Tiếng Việt",
+        "voice": "vi-VN-NamMinhNeural",
+        "rate": -18,
+        "pitch": -12,
+        "desc": "Giọng rất trầm và sâu, tốc độ khoan thai kiểu podcast đêm khuya hoặc truyện ma.",
+        "sample": "Có những câu chuyện chỉ thực sự bắt đầu khi thành phố đã lên đèn và màn đêm buông xuống.",
+    },
+    "Nam Việt — Nam Minh (Thanh niên trẻ, sáng giọng)": {
+        "category": "Giọng Nam Tiếng Việt",
+        "voice": "vi-VN-NamMinhNeural",
+        "rate": 5,
+        "pitch": 8,
+        "desc": "Tông giọng cao và trẻ trung hơn, hợp làm vlog, hội thoại hoặc video giới trẻ.",
+        "sample": "Chào mọi người! Hôm nay mình sẽ chia sẻ một mẹo cực kỳ hay và dễ áp dụng ngay lập tức.",
+    },
+    "Nam Việt — Nam Minh (MC Tin tức / Thời sự)": {
+        "category": "Giọng Nam Tiếng Việt",
+        "voice": "vi-VN-NamMinhNeural",
+        "rate": 8,
+        "pitch": 3,
+        "desc": "Dứt khoát, giàu năng lượng, hợp đọc bản tin nhanh và tóm tắt sự kiện.",
+        "sample": "Chào mừng quý vị quay trở lại với bản tin hôm nay. Sau đây là những thông tin đáng chú ý nhất trong ngày.",
+    },
+    "Nam Việt — Nam Minh (Review phim / TikTok nhanh)": {
+        "category": "Giọng Nam Tiếng Việt",
+        "voice": "vi-VN-NamMinhNeural",
+        "rate": 18,
+        "pitch": 4,
+        "desc": "Nhịp nhanh, gọn chữ, phù hợp làm video ngắn TikTok, Reels và review phim.",
+        "sample": "Chỉ trong hai phút tới, mình sẽ tóm tắt toàn bộ diễn biến kịch tính nhất của bộ phim này cho các bạn.",
+    },
+    "Nam Việt — Nam Minh (Đọc sách chậm rãi)": {
+        "category": "Giọng Nam Tiếng Việt",
+        "voice": "vi-VN-NamMinhNeural",
+        "rate": -20,
+        "pitch": -4,
+        "desc": "Tốc độ chậm đều, dễ theo dõi khi nghe sách nói hoặc ghi chép tài liệu.",
+        "sample": "Chương một. Hành trình vạn dặm luôn bắt đầu từ những bước chân đầu tiên chậm rãi và vững chắc.",
+    },
+    # --- 4 GIỌNG NAM AI ĐA NGÔN NGỮ ĐỌC ĐƯỢC TIẾNG VIỆT ---
+    "Nam Đa Ngôn Ngữ — Andrew (Đọc Tiếng Việt, giọng ấm)": {
+        "category": "Giọng Nam Tiếng Việt",
+        "voice": "en-US-AndrewMultilingualNeural",
+        "rate": 0,
+        "pitch": 0,
+        "desc": "Giọng nam AI đa ngôn ngữ ấm áp, đọc được tiếng Việt với sắc thái quốc tế nhẹ.",
+        "sample": "Xin chào các bạn, mình là Andrew. Đây là giọng nam đa ngôn ngữ có thể đọc trực tiếp văn bản tiếng Việt.",
+    },
+    "Nam Đa Ngôn Ngữ — Brian (Đọc Tiếng Việt, trầm rõ)": {
+        "category": "Giọng Nam Tiếng Việt",
+        "voice": "en-US-BrianMultilingualNeural",
+        "rate": -5,
+        "pitch": -2,
+        "desc": "Giọng nam trầm, phong thái dẫn chuyện điềm tĩnh, đọc tiếng Việt hơi hướng Việt kiều.",
+        "sample": "Xin chào, mình là Brian. Bạn có thể bấm nghe thử để xem chất giọng này có hợp với video của bạn không nhé.",
+    },
+    "Nam Đa Ngôn Ngữ — Remy (Đọc Tiếng Việt, phong cách Pháp)": {
+        "category": "Giọng Nam Tiếng Việt",
+        "voice": "fr-FR-RemyMultilingualNeural",
+        "rate": 0,
+        "pitch": 0,
+        "desc": "Giọng nam nhẹ nhàng, có âm hưởng châu Âu khi đọc tiếng Việt.",
+        "sample": "Xin chào, đây là giọng đọc Remy. Công cụ này hỗ trợ chuyển đổi văn bản không giới hạn hoàn toàn miễn phí.",
+    },
+    "Nam Đa Ngôn Ngữ — Florian (Đọc Tiếng Việt, trầm ấm)": {
+        "category": "Giọng Nam Tiếng Việt",
+        "voice": "de-DE-FlorianMultilingualNeural",
+        "rate": -5,
+        "pitch": -2,
+        "desc": "Giọng nam trung trầm, dày tiếng, tạo cảm giác mới lạ cho video.",
+        "sample": "Xin chào, mình là Florian. Chúc bạn tạo được những đoạn âm thanh thật ưng ý.",
+    },
+    # --- GIỌNG NỮ TIẾNG VIỆT ---
+    "Nữ Việt — Hoài My (Chuẩn, tự nhiên)": {
+        "category": "Giọng Nữ Tiếng Việt",
         "voice": "vi-VN-HoaiMyNeural",
         "rate": 0,
         "pitch": 0,
-        "sample": "Xin chào, đây là giọng đọc Hoài My phiên bản tự nhiên. Giọng này hoạt động mượt mà trên Cốc Cốc và mọi trình duyệt.",
+        "desc": "Giọng nữ miền Bắc tự nhiên, phát âm chuẩn và mượt.",
+        "sample": "Xin chào, đây là giọng đọc Hoài My phiên bản tự nhiên, hoạt động mượt mà trên mọi trình duyệt.",
     },
-    "Tiếng Việt — Hoài My (Nữ giảng bài, chậm dịu)": {
+    "Nữ Việt — Hoài My (Giảng bài, chậm dịu)": {
+        "category": "Giọng Nữ Tiếng Việt",
         "voice": "vi-VN-HoaiMyNeural",
         "rate": -10,
         "pitch": -2,
-        "sample": "Xin chào các bạn. Trong bài học hôm nay, chúng ta sẽ cùng tìm hiểu từng bước một cách rõ ràng và dễ tiếp thu.",
+        "desc": "Nhịp chậm dịu dàng, thích hợp thuyết trình và bài giảng kỹ thuật.",
+        "sample": "Xin chào các bạn. Trong bài học hôm nay, chúng ta sẽ cùng tìm hiểu từng phần một cách dễ hiểu nhất.",
     },
-    "Tiếng Việt — Hoài My (Nữ tin tức / Review, nhanh sáng)": {
+    "Nữ Việt — Hoài My (Tin tức / Review nhanh sáng)": {
+        "category": "Giọng Nữ Tiếng Việt",
         "voice": "vi-VN-HoaiMyNeural",
         "rate": 10,
         "pitch": 3,
-        "sample": "Chào mừng bạn quay trở lại với bản tin hôm nay! Hãy cùng điểm qua những thông tin nổi bật nhất trong ngày.",
+        "desc": "Tốc độ nhanh, tông sáng, hợp đọc tin tức và review sản phẩm.",
+        "sample": "Chào mừng bạn quay trở lại với bản tin hôm nay! Hãy cùng điểm qua những nội dung nổi bật nhất.",
     },
-    "Tiếng Việt — Nam Minh (Nam miền Bắc, tự nhiên)": {
-        "voice": "vi-VN-NamMinhNeural",
-        "rate": 0,
-        "pitch": 0,
-        "sample": "Xin chào, đây là giọng đọc Nam Minh phiên bản tự nhiên, phù hợp cho thuyết trình và video hướng dẫn.",
-    },
-    "Tiếng Việt — Nam Minh (Nam trầm ấm, kể chuyện)": {
-        "voice": "vi-VN-NamMinhNeural",
-        "rate": -10,
-        "pitch": -6,
-        "sample": "Đêm xuống, cả con phố trở nên yên tĩnh lạ thường. Đây là giọng đọc trầm ấm dành cho nội dung kể chuyện và thuyết minh.",
-    },
-    "Tiếng Việt — Nam Minh (Nam review nhanh, rõ chữ)": {
-        "voice": "vi-VN-NamMinhNeural",
-        "rate": 15,
-        "pitch": 2,
-        "sample": "Chỉ trong vài phút tới, mình sẽ tóm tắt toàn bộ nội dung chính một cách ngắn gọn và dễ hiểu nhất.",
-    },
-    "Tiếng Anh (Mỹ) — Aria (Nữ)": {
-        "voice": "en-US-AriaNeural",
-        "rate": 0,
-        "pitch": 0,
-        "sample": "Hello! This is Aria speaking. You can use this voice on any web browser without limits.",
-    },
+    # --- NGOẠI NGỮ ---
     "Tiếng Anh (Mỹ) — Guy (Nam)": {
+        "category": "Ngoại ngữ",
         "voice": "en-US-GuyNeural",
         "rate": 0,
         "pitch": 0,
+        "desc": "Giọng nam tiếng Anh - Mỹ chuẩn.",
         "sample": "Hello! This is Guy speaking. Paste any text you like and download the MP3 file directly.",
     },
-    "Tiếng Anh (Anh) — Sonia (Nữ)": {
-        "voice": "en-GB-SoniaNeural",
+    "Tiếng Anh (Anh) — Ryan (Nam)": {
+        "category": "Ngoại ngữ",
+        "voice": "en-GB-RyanNeural",
         "rate": 0,
         "pitch": 0,
-        "sample": "Hello! This is Sonia with a British accent, ready to read your text.",
+        "desc": "Giọng nam tiếng Anh - Anh lịch lãm.",
+        "sample": "Hello! This is Ryan speaking with a British accent, ready to read your script.",
     },
-    "Tiếng Trung — Xiaoxiao (Nữ)": {
-        "voice": "zh-CN-XiaoxiaoNeural",
+    "Tiếng Anh (Mỹ) — Aria (Nữ)": {
+        "category": "Ngoại ngữ",
+        "voice": "en-US-AriaNeural",
         "rate": 0,
         "pitch": 0,
-        "sample": "你好，这是晓晓的语音测试，欢迎使用免费文字转语音工具。",
+        "desc": "Giọng nữ tiếng Anh - Mỹ tự nhiên.",
+        "sample": "Hello! This is Aria speaking. You can use this voice on any web browser without limits.",
     },
-    "Tiếng Nhật — Nanami (Nữ)": {
-        "voice": "ja-JP-NanamiNeural",
+    "Tiếng Trung — Yunxi (Nam)": {
+        "category": "Ngoại ngữ",
+        "voice": "zh-CN-YunxiNeural",
         "rate": 0,
         "pitch": 0,
-        "sample": "こんにちは、ナナミです。テキストを自然な音声に変換します。",
+        "desc": "Giọng nam tiếng Trung phổ thông.",
+        "sample": "你好，这是云希的语音测试，欢迎使用免费文字转语音工具。",
     },
-    "Tiếng Hàn — SunHi (Nữ)": {
-        "voice": "ko-KR-SunHiNeural",
+    "Tiếng Nhật — Keita (Nam)": {
+        "category": "Ngoại ngữ",
+        "voice": "ja-JP-KeitaNeural",
         "rate": 0,
         "pitch": 0,
-        "sample": "안녕하세요, 선희입니다. 원하는 문장을 입력하고 음성으로 변환해 보세요.",
+        "desc": "Giọng nam tiếng Nhật tự nhiên.",
+        "sample": "こんにちは、ケイタです。テキストを自然な音声に変換します。",
+    },
+    "Tiếng Hàn — InJoon (Nam)": {
+        "category": "Ngoại ngữ",
+        "voice": "ko-KR-InJoonNeural",
+        "rate": 0,
+        "pitch": 0,
+        "desc": "Giọng nam tiếng Hàn rõ ràng.",
+        "sample": "안녕하세요, 인준입니다. 원하는 문장을 입력하고 음성으로 변환해 보세요.",
     },
 }
 
@@ -180,7 +287,7 @@ def split_text_for_parallel(text: str, max_chars: int = 800) -> list[str]:
 
 
 def get_mp3_duration_100ns(data: bytes) -> int:
-    """Đo chính xác độ dài (đơn vị 100ns) của đoạn MP3 để khớp mốc phụ đề SRT."""
+    """Đo độ dài (đơn vị 100ns) của đoạn MP3 để khớp mốc phụ đề SRT."""
     if not data:
         return 0
     pos = 0
@@ -341,6 +448,8 @@ def run_async(coro):
 
 
 default_voice = list(VOICE_PRESETS.keys())[0]
+if "voice_category" not in st.session_state:
+    st.session_state["voice_category"] = "Giọng Nam Tiếng Việt"
 if "voice_choice" not in st.session_state:
     st.session_state["voice_choice"] = default_voice
 if "rate_val" not in st.session_state:
@@ -364,7 +473,7 @@ def on_voice_change():
 
 
 st.title("🎙️ Chuyển Văn Bản Thành Giọng Nói AI (Tốc Độ Cao — Miễn Phí)")
-st.caption("Xử lý đa luồng song song giúp xuất file MP3 và phụ đề SRT nhanh gấp 4–5 lần trên mọi trình duyệt.")
+st.caption("Bổ sung 12 lựa chọn giọng Nam đọc tiếng Việt • Xử lý song song xuất MP3 & phụ đề SRT nhanh trên mọi trình duyệt.")
 
 col_left, col_right = st.columns([1.45, 1])
 
@@ -382,7 +491,7 @@ with col_left:
 
     text_input = st.text_area(
         "Nội dung văn bản",
-        height=300,
+        height=290,
         key="script_text",
         placeholder="Dán toàn bộ kịch bản, bài giảng hoặc truyện dài bất kỳ vào đây...",
     )
@@ -395,12 +504,32 @@ with col_left:
         f"Thống kê: **{word_cnt:,} từ** • **{char_cnt:,} ký tự** • Ước tính thời lượng: **~{est_mins:.1f} phút**"
     )
 
+    selected_category = st.radio(
+        "Lọc nhóm giọng đọc",
+        options=CATEGORIES,
+        horizontal=True,
+        key="voice_category",
+    )
+
+    filtered_voices = [
+        name
+        for name, cfg in VOICE_PRESETS.items()
+        if selected_category == "Tất cả" or cfg["category"] == selected_category
+    ]
+
+    if st.session_state["voice_choice"] not in filtered_voices:
+        first_voice = filtered_voices[0]
+        st.session_state["voice_choice"] = first_voice
+        st.session_state["rate_val"] = VOICE_PRESETS[first_voice]["rate"]
+        st.session_state["pitch_val"] = VOICE_PRESETS[first_voice]["pitch"]
+
     voice_label = st.selectbox(
-        "Chọn giọng đọc & phong cách",
-        options=list(VOICE_PRESETS.keys()),
+        f"Chọn giọng đọc ({len(filtered_voices)} lựa chọn)",
+        options=filtered_voices,
         key="voice_choice",
         on_change=on_voice_change,
     )
+    st.caption(f"Mô tả: {VOICE_PRESETS[voice_label]['desc']}")
 
     c1, c2, c3, c4 = st.columns(4)
     with c1:
